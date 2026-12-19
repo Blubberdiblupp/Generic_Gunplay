@@ -103,6 +103,8 @@ class GGConfigManager
 
 		if (m_Settings.ImportLegacyConfigsOnFirstRun && !m_Settings.LegacyImportCompleted)
 		{
+			if (!m_Settings.AutoDiscoverNewItems && m_Items.Weapons.Count() == 0 && m_Items.Attachments.Count() == 0 && m_Items.Magazines.Count() == 0)
+				GGUtil.Warning("Legacy import has no discovered items to match; AutoDiscoverNewItems is disabled.");
 			GGLegacyMigration.Import(m_Settings, m_Items);
 			m_Settings.LegacyImportCompleted = true;
 		}
@@ -112,14 +114,24 @@ class GGConfigManager
 		ApplyHighCapMagazineThreshold();
 		ValidateItems();
 		CompactWeaponAttachmentPolicies();
-		BuildCaches();
+		string syncError;
+		if (!ValidateServerDetectedValues() || !GGNetworkSync.PrepareServerCache(syncError))
+		{
+			GGUtil.Error("Server config cannot be synchronized; files were not overwritten. " + syncError);
+			GGNetworkSync.InvalidateServerCache();
+			m_LoadError = true;
+			m_Loading = false;
+			return;
+		}
 		if (!SaveServerFiles())
 		{
+			GGNetworkSync.InvalidateServerCache();
 			m_LoadError = true;
 			m_Loading = false;
 			return;
 		}
 
+		BuildCaches();
 		WarnAboutOldGunplayMods();
 		m_Ready = true;
 		m_Loading = false;
@@ -792,6 +804,27 @@ class GGConfigManager
 		return true;
 	}
 
+	protected bool ValidateServerDetectedValues()
+	{
+		bool valid = true;
+		foreach (GGWeaponConfig weapon : m_Items.Weapons)
+		{
+			if (!weapon || !weapon.IsCurrentlyLoaded) continue;
+			string invalidFields = "";
+			if (weapon.DetectedWeightKg <= 0.0) invalidFields += " DetectedWeightKg";
+			if (weapon.DetectedLengthM <= 0.0) invalidFields += " DetectedLengthM";
+			if (weapon.DetectedRecoil <= 0.0) invalidFields += " DetectedRecoil";
+			if (weapon.DetectedSway <= 0.0) invalidFields += " DetectedSway";
+			if (weapon.DetectedADSSpeed <= 0.0) invalidFields += " DetectedADSSpeed";
+			if (weapon.DetectedPrecision <= 0.0) invalidFields += " DetectedPrecision";
+			if (weapon.DetectedInitSpeedMultiplier <= 0.0) invalidFields += " DetectedInitSpeedMultiplier";
+			if (invalidFields == "") continue;
+			GGUtil.Error("Invalid detected values for weapon " + weapon.ClassName + ":" + invalidFields + ". Correct its config or enable AutoDiscoverNewItems to refresh detected values.");
+			valid = false;
+		}
+		return valid;
+	}
+
 	protected void ValidateItems()
 	{
 		foreach (GGWeaponConfig weapon : m_Items.Weapons)
@@ -817,6 +850,12 @@ class GGConfigManager
 		foreach (GGAttachmentConfig attachment : m_Items.Attachments)
 		{
 			if (!attachment) continue;
+			if (attachment.TierKey == "")
+			{
+				attachment.TierKey = "Neutral";
+				attachment.NeedsReview = true;
+				GGUtil.Warning("Empty attachment TierKey normalized to Neutral: " + attachment.ClassName);
+			}
 			if (!attachment.DetectedSlots) attachment.DetectedSlots = new array<string>;
 			if (attachment.CustomTierLabel == "") attachment.CustomTierLabel = "Custom";
 			if (!attachment.UseCustomStats)
@@ -841,6 +880,11 @@ class GGConfigManager
 		foreach (GGMagazineConfig magazine : m_Items.Magazines)
 		{
 			if (!magazine) continue;
+			if (magazine.TierKey == "")
+			{
+				magazine.TierKey = "StandardMag_Neutral";
+				GGUtil.Warning("Empty magazine TierKey normalized to StandardMag_Neutral: " + magazine.ClassName);
+			}
 			if (magazine.CustomTierLabel == "") magazine.CustomTierLabel = "Custom";
 			if (!magazine.UseCustomStats)
 			{
@@ -870,7 +914,7 @@ class GGConfigManager
 		int skippedCount;
 		foreach (GGMagazineConfig magazine : m_Items.Magazines)
 		{
-			if (!magazine || magazine.IsLooseAmmo || magazine.UseCustomStats)
+			if (!magazine || magazine.IsLooseAmmo || magazine.UseCustomStats || !magazine.AutoAssignTier || magazine.DetectedCapacity <= 0)
 			{
 				skippedCount++;
 				continue;

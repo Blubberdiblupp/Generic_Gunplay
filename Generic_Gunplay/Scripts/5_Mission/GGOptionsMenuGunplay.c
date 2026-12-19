@@ -233,7 +233,7 @@ class GGOptionsMenuGunplay : ScriptedWidgetEventHandler
 		GGStatVisibility visible = EnsureClientVisibleStats();
 		if (!visible) return;
 		visible.Recoil = value == 1;
-		SaveAndMarkChanged();
+		SaveImmediately();
 	}
 
 	protected void OnSwayChanged(int value)
@@ -241,7 +241,7 @@ class GGOptionsMenuGunplay : ScriptedWidgetEventHandler
 		GGStatVisibility visible = EnsureClientVisibleStats();
 		if (!visible) return;
 		visible.Sway = value == 1;
-		SaveAndMarkChanged();
+		SaveImmediately();
 	}
 
 	protected void OnADSChanged(int value)
@@ -249,7 +249,7 @@ class GGOptionsMenuGunplay : ScriptedWidgetEventHandler
 		GGStatVisibility visible = EnsureClientVisibleStats();
 		if (!visible) return;
 		visible.ADS = value == 1;
-		SaveAndMarkChanged();
+		SaveImmediately();
 	}
 
 	protected void OnPrecisionChanged(int value)
@@ -257,7 +257,7 @@ class GGOptionsMenuGunplay : ScriptedWidgetEventHandler
 		GGStatVisibility visible = EnsureClientVisibleStats();
 		if (!visible) return;
 		visible.Precision = value == 1;
-		SaveAndMarkChanged();
+		SaveImmediately();
 	}
 
 	protected void OnDispersionChanged(int value)
@@ -265,7 +265,7 @@ class GGOptionsMenuGunplay : ScriptedWidgetEventHandler
 		GGStatVisibility visible = EnsureClientVisibleStats();
 		if (!visible) return;
 		visible.Dispersion = value == 1;
-		SaveAndMarkChanged();
+		SaveImmediately();
 	}
 
 	protected void OnHipFireChanged(int value)
@@ -273,7 +273,7 @@ class GGOptionsMenuGunplay : ScriptedWidgetEventHandler
 		GGStatVisibility visible = EnsureClientVisibleStats();
 		if (!visible) return;
 		visible.HipFire = value == 1;
-		SaveAndMarkChanged();
+		SaveImmediately();
 	}
 
 	protected void OnRPMChanged(int value)
@@ -281,7 +281,7 @@ class GGOptionsMenuGunplay : ScriptedWidgetEventHandler
 		GGStatVisibility visible = EnsureClientVisibleStats();
 		if (!visible) return;
 		visible.RPM = value == 1;
-		SaveAndMarkChanged();
+		SaveImmediately();
 	}
 
 	protected void OnMuzzleVelocityChanged(int value)
@@ -289,7 +289,7 @@ class GGOptionsMenuGunplay : ScriptedWidgetEventHandler
 		GGStatVisibility visible = EnsureClientVisibleStats();
 		if (!visible) return;
 		visible.MuzzleVelocity = value == 1;
-		SaveAndMarkChanged();
+		SaveImmediately();
 	}
 
 	protected void OnMagazineCapacityChanged(int value)
@@ -297,7 +297,7 @@ class GGOptionsMenuGunplay : ScriptedWidgetEventHandler
 		GGStatVisibility visible = EnsureClientVisibleStats();
 		if (!visible) return;
 		visible.MagazineCapacity = value == 1;
-		SaveAndMarkChanged();
+		SaveImmediately();
 	}
 
 	protected void OnAmmoBallisticsChanged(int value)
@@ -305,7 +305,7 @@ class GGOptionsMenuGunplay : ScriptedWidgetEventHandler
 		GGStatVisibility visible = EnsureClientVisibleStats();
 		if (!visible) return;
 		visible.AmmoBallistics = value == 1;
-		SaveAndMarkChanged();
+		SaveImmediately();
 	}
 
 	protected void OnAmmoDamageChanged(int value)
@@ -313,7 +313,7 @@ class GGOptionsMenuGunplay : ScriptedWidgetEventHandler
 		GGStatVisibility visible = EnsureClientVisibleStats();
 		if (!visible) return;
 		visible.AmmoDamage = value == 1;
-		SaveAndMarkChanged();
+		SaveImmediately();
 	}
 
 	protected void OnArmorChanged(int value)
@@ -321,14 +321,13 @@ class GGOptionsMenuGunplay : ScriptedWidgetEventHandler
 		GGStatVisibility visible = EnsureClientVisibleStats();
 		if (!visible) return;
 		visible.Armor = value == 1;
-		SaveAndMarkChanged();
+		SaveImmediately();
 	}
 
 	protected void OnOptionChanged(int value)
 	{
 		if (m_UpdatingCrosshairAppearance) return;
 		CommitClientSelections(true);
-		MarkChanged();
 	}
 
 	protected void OnCrosshairModeChanged(int value)
@@ -337,7 +336,6 @@ class GGOptionsMenuGunplay : ScriptedWidgetEventHandler
 		CommitClientSelections(true);
 		RefreshCrosshairAppearanceSelectors();
 		GGNetworkSync.SendClientCrosshairPreference();
-		MarkChanged();
 	}
 
 	protected void RefreshCrosshairAppearanceSelectors()
@@ -409,17 +407,9 @@ class GGOptionsMenuGunplay : ScriptedWidgetEventHandler
 		return states;
 	}
 
-	protected void SaveAndMarkChanged()
+	protected void SaveImmediately()
 	{
 		GetGGConfigManager().SaveClientSettings();
-		MarkChanged();
-	}
-
-	protected void MarkChanged()
-	{
-		m_IsChanged = true;
-		if (m_Menu)
-			m_Menu.OnChanged();
 	}
 
 	protected int BoolIndex(bool value)

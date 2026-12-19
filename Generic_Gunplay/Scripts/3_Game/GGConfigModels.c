@@ -319,6 +319,7 @@ class GGMagazineConfig : Managed
 	string AmmoClass;
 	int DetectedCapacity;
 	bool IsLooseAmmo;
+	bool AutoAssignTier;
 	string TierKey;
 	string CustomTierLabel;
 	bool UseCustomStats;
@@ -336,6 +337,7 @@ class GGMagazineConfig : Managed
 		AmmoClass = "";
 		DetectedCapacity = 0;
 		IsLooseAmmo = false;
+		AutoAssignTier = false;
 		TierKey = "StandardMag_Neutral";
 		CustomTierLabel = "Custom";
 		UseCustomStats = false;

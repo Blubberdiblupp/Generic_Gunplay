@@ -42,6 +42,7 @@ modded class MissionGameplay
 
 	override void OnMissionFinish()
 	{
+		GGCameraTransitions.Restore();
 		GGNetworkSync.StopClientSync();
 		super.OnMissionFinish();
 	}

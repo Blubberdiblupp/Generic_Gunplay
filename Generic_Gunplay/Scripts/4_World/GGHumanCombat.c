@@ -2,7 +2,7 @@ class GGVehicleCombat
 {
 	static bool IsInVehicle(PlayerBase player)
 	{
-		return player && player.IsInTransport();
+		return player && player.IsInVehicle();
 	}
 }
 
@@ -12,6 +12,11 @@ modded class DayZPlayerImplement
 
 	override void SwitchOptics(ItemOptics optic, bool state)
 	{
+		if (g_Game && optic)
+		{
+			g_Game.GetCallQueue(CALL_CATEGORY_GAMEPLAY).RemoveByName(optic, "OnOpticEnter");
+			g_Game.GetCallQueue(CALL_CATEGORY_GAMEPLAY).RemoveByName(optic, "EnterOptics");
+		}
 		PlayerBase player = PlayerBase.Cast(this);
 		Weapon_Base weapon;
 		if (player) weapon = Weapon_Base.Cast(player.GetItemInHands());
@@ -23,8 +28,6 @@ modded class DayZPlayerImplement
 
 		weapon.GGMarkStatsDirty();
 		weapon.GGQueueModifierRefresh();
-		GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).RemoveByName(optic, "OnOpticEnter");
-		GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).RemoveByName(optic, "EnterOptics");
 		if (!optic.IsSightOnly() && state)
 		{
 			if (optic.HasEnergyManager()) optic.GetCompEM().SwitchOn();

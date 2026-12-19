@@ -1,12 +1,18 @@
 class GGServerSyncTransfer : Managed
 {
+	string IdentityId;
 	int PayloadHash;
 	int NextChunk;
+	bool Completed;
+	bool RetryAllowed;
 
-	void GGServerSyncTransfer(int payloadHash)
+	void GGServerSyncTransfer(string identityId, int payloadHash)
 	{
+		IdentityId = identityId;
 		PayloadHash = payloadHash;
 		NextChunk = 0;
+		Completed = false;
+		RetryAllowed = false;
 	}
 }
 
@@ -71,6 +77,17 @@ class GGNetworkSync
 		RequestFromServer();
 	}
 
+	static bool PrepareServerCache(out string errorMessage)
+	{
+		errorMessage = "";
+		if (!g_Game || !g_Game.IsServer())
+		{
+			errorMessage = "Server context unavailable for config validation.";
+			return false;
+		}
+		return BuildServerCache(errorMessage);
+	}
+
 	static void RequestFromServer()
 	{
 		if (!g_Game || g_Game.IsServer()) return;
@@ -106,7 +123,11 @@ class GGNetworkSync
 		int total = s_ServerChunks.Count();
 		GGServerSyncTransfer existing;
 		if (s_ServerTransfers.Find(identityId, existing) && existing && existing.PayloadHash == s_ServerHash)
-			return;
+		{
+			if (!existing.Completed) return;
+			if (!clientRequestedTransfer || !existing.RetryAllowed) return;
+			GGDebug.Log(3, "SYNC", "Restarting unacknowledged config transfer. Client=" + identity.GetName());
+		}
 
 		Param4<int, int, int, int> hello = new Param4<int, int, int, int>(s_ServerHash, s_ServerChars, total, GGConstants.SYNC_PROTOCOL_VERSION);
 		g_Game.RPCSingleParam(null, GGConstants.RPC_CONFIG_HELLO, hello, true, identity);
@@ -116,17 +137,22 @@ class GGNetworkSync
 		transferDebug += " chunks=" + total.ToString();
 		GGDebug.Log(3, "SYNC", transferDebug);
 		s_ServerAcknowledgedHashes.Remove(identityId);
-		s_ServerTransfers.Set(identityId, new GGServerSyncTransfer(s_ServerHash));
-		g_Game.GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(SendNextBurst, 1, false, identity, s_ServerHash);
+		GGServerSyncTransfer transfer = new GGServerSyncTransfer(identityId, s_ServerHash);
+		s_ServerTransfers.Set(identityId, transfer);
+		g_Game.GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(SendNextBurst, 1, false, identity, transfer);
 	}
 
-	protected static void SendNextBurst(PlayerIdentity identity, int expectedHash)
+	protected static void SendNextBurst(PlayerIdentity identity, GGServerSyncTransfer transfer)
 	{
-		if (!g_Game || !g_Game.IsServer() || !identity) return;
-		string identityId = identity.GetId();
-		GGServerSyncTransfer transfer;
-		if (identityId == "" || !s_ServerTransfers.Find(identityId, transfer) || !transfer) return;
-		if (transfer.PayloadHash != expectedHash || expectedHash != s_ServerHash) return;
+		if (!transfer) return;
+		GGServerSyncTransfer current;
+		if (!s_ServerTransfers.Find(transfer.IdentityId, current) || current != transfer) return;
+		if (!g_Game || !g_Game.IsServer() || !identity || !s_ServerChunks || transfer.PayloadHash != s_ServerHash)
+		{
+			s_ServerTransfers.Remove(transfer.IdentityId);
+			return;
+		}
+		if (identity.GetId() != transfer.IdentityId || transfer.Completed) return;
 
 		int total = s_ServerChunks.Count();
 		int sent = 0;
@@ -142,10 +168,20 @@ class GGNetworkSync
 
 		if (transfer.NextChunk < total)
 		{
-			g_Game.GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(SendNextBurst, GGConstants.SERVER_SYNC_BURST_MS, false, identity, expectedHash);
+			g_Game.GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(SendNextBurst, GGConstants.SERVER_SYNC_BURST_MS, false, identity, transfer);
 			return;
 		}
+		transfer.Completed = true;
+		g_Game.GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(AllowTransferRetry, GGConstants.CLIENT_SYNC_RETRY_MS, false, transfer);
 		GGUtil.Log("Sent client config to " + identity.GetName() + ". Chunks=" + total.ToString() + ".");
+	}
+
+	protected static void AllowTransferRetry(GGServerSyncTransfer transfer)
+	{
+		if (!g_Game || !transfer || !transfer.Completed) return;
+		GGServerSyncTransfer current;
+		if (s_ServerTransfers.Find(transfer.IdentityId, current) && current == transfer)
+			transfer.RetryAllowed = true;
 	}
 
 	static void HandleClientAck(PlayerIdentity identity, int payloadHash, int protocolVersion)

@@ -6,20 +6,22 @@ modded class DayZPlayerImplementAiming
 
 	override void OnRaiseBegin(DayZPlayerImplement player)
 	{
-		super.OnRaiseBegin(player);
 		if (!player) return;
 		Weapon_Base weapon = Weapon_Base.Cast(player.GetHumanInventory().GetEntityInHands());
-		if (!weapon || !weapon.GGShouldApplyGunplay()) return;
-		weapon.GGMarkStatsDirty();
-		weapon.GGQueueModifierRefresh();
-		float transitionTime = weapon.GetGGOpticEnterDelay() / 1000.0;
-		string transitionState = transitionTime.ToString();
-		string transitionMessage = "ADS transition registered. weapon=" + weapon.GetType() + " seconds=" + transitionState;
-		GGDebug.State(6, "ADS", GGUtil.Key(weapon.GetType()), transitionState, transitionMessage);
-		GGDebug.ClientState(6, "ADS", GGUtil.Key(weapon.GetType()), transitionState, transitionMessage);
-		DayZPlayerCameras.RegisterTransitionTime(DayZPlayerCameras.DAYZCAMERA_1ST, DayZPlayerCameras.DAYZCAMERA_IRONSIGHTS, transitionTime, false);
-		DayZPlayerCameras.RegisterTransitionTime(DayZPlayerCameras.DAYZCAMERA_1ST, DayZPlayerCameras.DAYZCAMERA_OPTICS, transitionTime, false);
-		DayZPlayerCameras.RegisterTransitionTime(DayZPlayerCameras.DAYZCAMERA_IRONSIGHTS, DayZPlayerCameras.DAYZCAMERA_OPTICS, transitionTime, true);
+		if (weapon && weapon.GGShouldApplyGunplay())
+		{
+			weapon.GGMarkStatsDirty();
+			weapon.GGRefreshPropertyModifiers();
+		}
+		super.OnRaiseBegin(player);
+		GGCameraTransitions.Update(PlayerBase.Cast(player));
+	}
+
+	void GGRefreshWeaponSway(Weapon_Base weapon)
+	{
+		if (!m_PlayerPb || !weapon || m_PlayerPb.GetItemInHands() != weapon) return;
+		if (weapon.GetPropertyModifierObject())
+			m_SwayModifier = weapon.GetPropertyModifierObject().m_SwayModifiers;
 	}
 
 	override bool ProcessAimFilters(float pDt, SDayZPlayerAimingModel pModel, int stance_index)

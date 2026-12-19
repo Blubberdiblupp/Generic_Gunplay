@@ -47,6 +47,7 @@ modded class ItemBase
 
 		if (!m_GGSNAFUOriginalTimerStopped)
 		{
+			// Stop the original SNAFU timer by name, without a compile-time SNAFU dependency.
 			g_Game.GameScript.CallFunction(this, "StopPeriodicMeasurement", null, 0);
 			m_GGSNAFUOriginalTimerStopped = true;
 		}

@@ -315,7 +315,11 @@ class GGDiscovery
 				magazine.IsLooseAmmo = InheritsFrom("CfgMagazines", className, "Ammunition_Base");
 				string presetTier = FindMagazinePresetInParentChain(className);
 				if (presetTier != "") magazine.TierKey = presetTier;
-				else if (!magazine.IsLooseAmmo && capacity > m_Settings.HighCapMagazineThreshold) magazine.TierKey = "HighCap_Heavy";
+				else if (!magazine.IsLooseAmmo)
+				{
+					magazine.AutoAssignTier = true;
+					if (capacity > m_Settings.HighCapMagazineThreshold) magazine.TierKey = "HighCap_Heavy";
+				}
 				ApplyTierSnapshotToMagazine(magazine);
 				m_Items.Magazines.Insert(magazine);
 				m_Magazines.Set(GGUtil.Key(className), magazine);

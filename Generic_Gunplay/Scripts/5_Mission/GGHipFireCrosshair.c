@@ -36,6 +36,11 @@ modded class CrossHairSelector
 			ShowCrossHair(null);
 			return;
 		}
+		if (GGVehicleCombat.IsInVehicle(m_Player) && m_Player.IsInThirdPerson())
+		{
+			ShowCrossHair(null);
+			return;
+		}
 		ShowCrossHair(GetCrossHairByName("dot"));
 	}
 }
@@ -289,7 +294,7 @@ class GGHipFireCrosshair : Managed
 		if (!g_Game.GetProfileOption(EDayZProfilesOptions.CROSSHAIR) || g_Game.GetWorld().IsCrosshairDisabled()) return false;
 
 		m_Player = PlayerBase.Cast(GetGame().GetPlayer());
-		if (!m_Player || !m_Player.IsPlayerSelected() || !m_Player.IsFireWeaponRaised() || m_Player.IsInTransport()) return false;
+		if (!m_Player || !m_Player.IsPlayerSelected() || !m_Player.IsFireWeaponRaised() || GGVehicleCombat.IsInVehicle(m_Player)) return false;
 		int mode = m_Player.GetGGResolvedCrosshairMode();
 		if (mode == 0) return false;
 		HumanInputController controller = m_Player.GetInputController();

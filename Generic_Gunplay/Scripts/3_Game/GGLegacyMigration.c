@@ -109,6 +109,7 @@ class GGLegacyMigration
 			if (magazine) magazineMap.Set(GGUtil.Key(magazine.ClassName), magazine);
 		}
 
+		ref map<string, bool> explicitTiers = new map<string, bool>;
 		ref map<string, ref GGLegacyTierMultiplier> tierMultipliers = new map<string, ref GGLegacyTierMultiplier>;
 		foreach (GGLegacyConfig source : loaded)
 		{
@@ -118,16 +119,23 @@ class GGLegacyMigration
 				foreach (GGLegacyTierAssignment assignment : source.AttachmentTierOverrides)
 				{
 					if (!assignment) continue;
-					GGAttachmentConfig assigned;
+					GGAttachmentConfig assigned = null;
 					if (attachmentMap.Find(GGUtil.Key(assignment.ClassName), assigned) && assignment.TierKey != "")
 					{
+						explicitTiers.Set(GGUtil.Key(assignment.ClassName), true);
 						assigned.TierKey = assignment.TierKey;
 						assigned.Category = CategoryFromTier(assignment.TierKey);
 						assigned.NeedsReview = false;
 					}
-					GGMagazineConfig assignedMagazine;
+					GGMagazineConfig assignedMagazine = null;
 					if (magazineMap.Find(GGUtil.Key(assignment.ClassName), assignedMagazine) && assignment.TierKey != "")
+					{
+						explicitTiers.Set(GGUtil.Key(assignment.ClassName), true);
 						assignedMagazine.TierKey = assignment.TierKey;
+						assignedMagazine.AutoAssignTier = false;
+					}
+					if (!assigned && !assignedMagazine)
+						GGUtil.Warning("Legacy tier assignment could not be matched: " + assignment.ClassName);
 				}
 			}
 			if (source.TierMultiplierOverrides)
@@ -167,10 +175,18 @@ class GGLegacyMigration
 				foreach (GGLegacyItemStats oldStats : statSource.AttachmentStatOverrides)
 				{
 					if (!oldStats) continue;
-					GGAttachmentConfig item;
+					GGTierDefinition matchingTier = FindDefaultLegacyTier(oldStats, defaultTiers);
+					bool hasExplicitTier = explicitTiers.Contains(GGUtil.Key(oldStats.ClassName));
+					GGAttachmentConfig item = null;
 					if (attachmentMap.Find(GGUtil.Key(oldStats.ClassName), item))
 					{
-						item.UseCustomStats = !IsDefaultLegacyStats(oldStats);
+						item.UseCustomStats = matchingTier == null;
+						if (matchingTier && !hasExplicitTier)
+						{
+							item.TierKey = matchingTier.TierKey;
+							item.Category = matchingTier.Category;
+							item.NeedsReview = false;
+						}
 						if (item.UseCustomStats)
 						{
 							item.Category = oldStats.Category;
@@ -178,12 +194,16 @@ class GGLegacyMigration
 						}
 					}
 
-					GGMagazineConfig magazineItem;
+					GGMagazineConfig magazineItem = null;
 					if (magazineMap.Find(GGUtil.Key(oldStats.ClassName), magazineItem))
 					{
-						magazineItem.UseCustomStats = !IsDefaultLegacyStats(oldStats);
+						magazineItem.UseCustomStats = matchingTier == null;
+						magazineItem.AutoAssignTier = false;
+						if (matchingTier && !hasExplicitTier) magazineItem.TierKey = matchingTier.TierKey;
 						if (magazineItem.UseCustomStats) CopyStatsToMagazine(oldStats, magazineItem);
 					}
+					if (!item && !magazineItem)
+						GGUtil.Warning("Legacy stat override could not be matched: " + oldStats.ClassName);
 				}
 			}
 		}
@@ -213,22 +233,20 @@ class GGLegacyMigration
 		return true;
 	}
 
-	protected static bool IsDefaultLegacyStats(GGLegacyItemStats stats)
+	protected static GGTierDefinition FindDefaultLegacyTier(GGLegacyItemStats stats, array<ref GGTierDefinition> defaults)
 	{
-		if (!stats) return false;
-		ref array<ref GGTierDefinition> defaults = new array<ref GGTierDefinition>;
-		GGTierCatalog.FillMissing(defaults);
+		if (!stats || !defaults) return null;
 		foreach (GGTierDefinition definition : defaults)
 		{
-			if (!definition || stats.Category != definition.Category || stats.Tier != definition.Tier) continue;
+			if (!definition || GGUtil.Key(stats.Category) != GGUtil.Key(definition.Category) || GGUtil.Key(stats.Tier) != GGUtil.Key(definition.Tier)) continue;
 			if (!GGUtil.NearlyEqual(stats.Recoil, definition.Recoil, 0.0001)) continue;
 			if (!GGUtil.NearlyEqual(stats.Sway, definition.Sway, 0.0001)) continue;
 			if (!GGUtil.NearlyEqual(stats.ADS, definition.ADS, 0.0001)) continue;
 			if (!GGUtil.NearlyEqual(stats.Precision, definition.Precision, 0.0001)) continue;
 			if (!GGUtil.NearlyEqual(stats.HipFire, definition.HipFire, 0.0001)) continue;
-			return true;
+			return definition;
 		}
-		return false;
+		return null;
 	}
 
 	protected static void CopyStatsToAttachment(GGLegacyItemStats source, GGAttachmentConfig target)

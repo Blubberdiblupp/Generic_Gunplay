@@ -9,6 +9,14 @@ modded class Weapon_Base
 	protected int m_GGLaserCacheConfigRevision = -1;
 	protected bool m_GGLaserCacheValue;
 	protected bool m_GGModifierRefreshQueued;
+	protected int m_GGStatsRevision;
+	protected int m_GGAppliedModifierRevision = -1;
+
+#ifdef EXPANSIONMODWEAPONS
+	protected ref map<string, bool> m_GGAJLaserClassCache;
+	protected int m_GGAJLaserCachedTreeRevision = -1;
+	protected bool m_GGAJLaserCachedTreeResult;
+#endif
 
 	void Weapon_Base()
 	{
@@ -49,26 +57,65 @@ modded class Weapon_Base
 		GGDebug.ClientState(7, "WEAPON", "firemode_" + GGUtil.Key(GetType()), fireMode.ToString(), modeMessage);
 		GGEnsureStats();
 		GGQueueModifierRefresh();
-		PlayerBase player = PlayerBase.Cast(GetHierarchyRootPlayer());
-		if (player && GGShouldApplyGunplay())
-		{
-			float transitionTime = GetGGOpticEnterDelay() / 1000.0;
-			DayZPlayerCameras.RegisterTransitionTime(DayZPlayerCameras.DAYZCAMERA_1ST, DayZPlayerCameras.DAYZCAMERA_IRONSIGHTS, transitionTime, false);
-			DayZPlayerCameras.RegisterTransitionTime(DayZPlayerCameras.DAYZCAMERA_1ST, DayZPlayerCameras.DAYZCAMERA_OPTICS, transitionTime, false);
-			DayZPlayerCameras.RegisterTransitionTime(DayZPlayerCameras.DAYZCAMERA_IRONSIGHTS, DayZPlayerCameras.DAYZCAMERA_OPTICS, transitionTime, true);
-		}
+
 	}
 
-	override RecoilBase SpawnRecoilObject()
+#ifdef EXPANSIONMODWEAPONS
+	override void UpdateLaser()
 	{
-		GGEnsureStats();
-		if (GGDebug.Enabled(10))
+		if (!g_Game) return;
+		if (g_Game.IsServer() && g_Game.IsMultiplayer()) return;
+		int treeRevision = GetGGAttachmentTreeRevision();
+		if (m_GGAJLaserCachedTreeRevision != treeRevision)
 		{
-			GGDebug.Count(10, "WEAPON", "recoil_objects_" + GGUtil.Key(GetType()), 10000);
-			GGDebug.ClientCount(10, "WEAPON", "recoil_objects_" + GGUtil.Key(GetType()), 10000);
+			m_GGAJLaserCachedTreeResult = GGContainsAJLaserBox(this);
+			m_GGAJLaserCachedTreeRevision = treeRevision;
 		}
-		return super.SpawnRecoilObject();
+		if (m_GGAJLaserCachedTreeResult) return;
+		super.UpdateLaser();
 	}
+
+	protected bool GGContainsAJLaserBox(EntityAI root, int depth = 0)
+	{
+		if (!root || depth > 8) return false;
+		ItemBase item = ItemBase.Cast(root);
+		if (item && GGIsAJLaserBox(item)) return true;
+		if (!root.GetInventory()) return false;
+
+		for (int i = 0; i < root.GetInventory().AttachmentCount(); i++)
+		{
+			EntityAI attachment = root.GetInventory().GetAttachmentFromIndex(i);
+			if (GGContainsAJLaserBox(attachment, depth + 1)) return true;
+		}
+		return false;
+	}
+
+	protected bool GGIsAJLaserBox(ItemBase item)
+	{
+		if (!item || !g_Game) return false;
+		if (!m_GGAJLaserClassCache) m_GGAJLaserClassCache = new map<string, bool>;
+		string itemKey = GGUtil.Key(item.GetType());
+		bool cachedResult;
+		if (m_GGAJLaserClassCache.Find(itemKey, cachedResult)) return cachedResult;
+
+		string current = item.GetType();
+		for (int depth = 0; depth < 32 && current != ""; depth++)
+		{
+			if (GGUtil.Key(current) == "ajw_laserbox_base")
+			{
+				m_GGAJLaserClassCache.Set(itemKey, true);
+				GGDebug.Once(8, "LASER", "aj_class_" + itemKey, "Detected AJ laser class " + item.GetType());
+				GGDebug.ClientOnce(8, "LASER", "aj_class_" + itemKey, "Detected AJ laser class " + item.GetType());
+				return true;
+			}
+			string parent;
+			if (!g_Game.ConfigGetBaseName("CfgVehicles " + current, parent) || parent == current) break;
+			current = parent;
+		}
+		m_GGAJLaserClassCache.Set(itemKey, false);
+		return false;
+	}
+#endif
 
 	void GGMarkStatsDirty()
 	{
@@ -113,9 +160,22 @@ modded class Weapon_Base
 	protected void GGApplyQueuedModifierRefresh()
 	{
 		m_GGModifierRefreshQueued = false;
-		if (!GGShouldApplyGunplay()) return;
+		GGRefreshPropertyModifiers();
+	}
+
+	void GGRefreshPropertyModifiers()
+	{
+		if (!g_Game || !GGShouldApplyGunplay()) return;
 		GGEnsureStats();
-		if (GetPropertyModifierObject()) GetPropertyModifierObject().UpdateModifiers();
+		if (m_GGAppliedModifierRevision == m_GGStatsRevision || !GetPropertyModifierObject()) return;
+		GetPropertyModifierObject().UpdateModifiers();
+		m_GGAppliedModifierRevision = m_GGStatsRevision;
+		PlayerBase player = PlayerBase.Cast(GetHierarchyRootPlayer());
+		if (player && player.GetItemInHands() == this)
+		{
+			if (player.GetAimingModel()) player.GetAimingModel().GGRefreshWeaponSway(this);
+			GGCameraTransitions.Update(player);
+		}
 	}
 
 	void GGEnsureStats()
@@ -137,6 +197,7 @@ modded class Weapon_Base
 		if (!m_GGStatsManager) m_GGStatsManager = new GGWeaponStatsManager();
 		GGDebug.Log(8, "CACHE", "Recalculating weapon stats. weapon=" + GetType() + " revision=" + m_GGConfigRevision.ToString() + " mode=" + currentMode);
 		m_GGStatsManager.Calculate(this);
+		m_GGStatsRevision++;
 		m_GGStatsDirty = false;
 	}
 
@@ -194,9 +255,7 @@ modded class Weapon_Base
 
 	int GetGGOpticEnterDelay()
 	{
-		float aimSpeed = GetGGAimSpeedModifier();
-		if (aimSpeed <= 0.05) aimSpeed = 1.0;
-		return Math.Round(GGUtil.Clamp(700.0 / aimSpeed, 150.0, 1400.0));
+		return GGUtil.OpticEnterDelayMs(GetGGAimSpeedModifier());
 	}
 
 	int GetGGOpticEnterActionDelay()

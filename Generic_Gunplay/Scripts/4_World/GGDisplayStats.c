@@ -132,7 +132,7 @@ class GGDisplayStats
 
 		GGDisplayData data = new GGDisplayData("Weapon Total");
 		if (visible.Recoil) AddMultiplier(data, "Recoil:", stats.Recoil, false, GGDisplayStat.RECOIL);
-		if (visible.Sway) AddMultiplier(data, "Sway:", stats.Sway, false, GGDisplayStat.SWAY);
+		if (visible.Sway) AddMultiplier(data, "Sway:", stats.EffectiveSway, false, GGDisplayStat.SWAY);
 		if (visible.ADS) data.Add("ADS Time:", FormatSeconds(stats.ADS), GetDeltaColor(stats.ADS, true), GGDisplayStat.ADS);
 		if (visible.Precision) AddMultiplier(data, "Precision:", stats.Precision, true, GGDisplayStat.PRECISION);
 		if (visible.HipFire) AddMultiplier(data, "Hipfire:", stats.HipFire, false, GGDisplayStat.HIPFIRE);
@@ -387,8 +387,7 @@ class GGDisplayStats
 
 	protected static string FormatSeconds(float aimSpeed)
 	{
-		if (aimSpeed <= 0.05) aimSpeed = 1.0;
-		float seconds = 0.7 / aimSpeed;
+		float seconds = GGUtil.OpticEnterDelayMs(aimSpeed) / 1000.0;
 		return string.Format("%1s", Math.Round(seconds * 100.0) / 100.0);
 	}
 

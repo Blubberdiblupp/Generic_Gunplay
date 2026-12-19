@@ -22,7 +22,6 @@ class GGConstants
 	static const int RPC_CONFIG_HELLO = 4786105;
 	static const int RPC_CONFIG_ACK = 4786106;
 	static const int RPC_DEBUG_EVENT = 4786107;
-
 	static const int SYNC_CHUNK_SIZE = 900;
 	static const int MAX_SYNC_CHUNKS = 4096;
 	static const int MAX_SYNC_CHARS = 24000000;
@@ -33,6 +32,12 @@ class GGConstants
 
 class GGUtil
 {
+	static int OpticEnterDelayMs(float aimSpeed)
+	{
+		if (aimSpeed <= 0.05) aimSpeed = 1.0;
+		return Math.Round(Clamp(700.0 / aimSpeed, 150.0, 1400.0));
+	}
+
 	static string Key(string value)
 	{
 		string key = value;
